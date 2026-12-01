@@ -1,6 +1,7 @@
 # Tax Report
 
 [![CI/CD Pipeline](https://github.com/tsrsilva/checker/actions/workflows/release.yml/badge.svg)](https://github.com/tsrsilva/checker/actions)
+[![DOI](https://zenodo.org/badge/github/1190379834.svg)](https://doi.org/10.5281/zenodo.24712382)
 
 A Python tool that automatically matches a list of species with the GBIF backbone taxonomy, producing nested text outputs.
 
