@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 <!-- version list -->
 
+## v0.4.1 (2026-12-11)
+
+### Bug Fixes
+
+- Correct pytest-cov report format option
+  ([`18dc42d`](https://github.com/tsrsilva/checker/commit/18dc42d1f51a653d9a4030c21bcf5daa62f81da9))
+
+
 ## v0.4.0 (2026-12-11)
 
 ### Features
