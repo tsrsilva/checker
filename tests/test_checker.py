@@ -728,3 +728,246 @@ class TestGenerateReport:
             assert "valid_species_name" in entry
             assert "ID" in entry
             assert "match_level" in entry
+
+
+class TestGenerateReports:
+    """Test batch report generation with multiple files."""
+
+    @mock.patch('checker.main.query_gbif_species')
+    def test_generate_reports_single_file(self, mock_query):
+        """Test generate_reports with a single file."""
+        mock_query.return_value = {
+            "input_species_name": "Ancyloscelis apiformis",
+            "valid_species_name": "Ancyloscelis apiformis",
+            "ID": 5678,
+            "match_level": "species"
+        }
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # Create config
+            config_data = {
+                "input": {"data_dir": str(Path(tmpdir) / "data")},
+                "output": {"base_dir": str(Path(tmpdir) / "outputs")}
+            }
+            config_file = Path(tmpdir) / "config.yaml"
+            import yaml
+            with open(config_file, 'w') as f:
+                yaml.dump(config_data, f)
+
+            # Create input file
+            data_dir = Path(tmpdir) / "data"
+            data_dir.mkdir()
+            input_file = data_dir / "species.txt"
+            input_file.write_text("Ancyloscelis apiformis\n")
+
+            # Generate reports
+            from checker.main import generate_reports
+            generate_reports(str(config_file), input_file="species.txt")
+
+            # Verify output
+            output_file = Path(tmpdir) / "outputs" / "species_output_report.json"
+            assert output_file.exists()
+            with open(output_file) as f:
+                report = json.load(f)
+            assert len(report) == 1
+
+    @mock.patch('checker.main.query_gbif_species')
+    def test_generate_reports_with_output_file(self, mock_query):
+        """Test generate_reports with custom output file."""
+        mock_query.return_value = {
+            "input_species_name": "Test",
+            "valid_species_name": "Test",
+            "ID": 1234,
+            "match_level": "species"
+        }
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_data = {
+                "input": {"data_dir": str(Path(tmpdir) / "data")},
+                "output": {"base_dir": str(Path(tmpdir) / "outputs")}
+            }
+            config_file = Path(tmpdir) / "config.yaml"
+            import yaml
+            with open(config_file, 'w') as f:
+                yaml.dump(config_data, f)
+
+            data_dir = Path(tmpdir) / "data"
+            data_dir.mkdir()
+            input_file = data_dir / "species.txt"
+            input_file.write_text("Test\n")
+
+            from checker.main import generate_reports
+            generate_reports(
+                str(config_file),
+                input_file="species.txt",
+                output_file="custom_report.json"
+            )
+
+            output_file = Path(tmpdir) / "outputs" / "custom_report.json"
+            assert output_file.exists()
+
+    @mock.patch('checker.main.query_gbif_species')
+    def test_generate_reports_multiple_files(self, mock_query):
+        """Test generate_reports processing multiple files."""
+        mock_query.return_value = {
+            "input_species_name": "Species",
+            "valid_species_name": "Species",
+            "ID": 1234,
+            "match_level": "species"
+        }
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_data = {
+                "input": {"data_dir": str(Path(tmpdir) / "data")},
+                "output": {"base_dir": str(Path(tmpdir) / "outputs")}
+            }
+            config_file = Path(tmpdir) / "config.yaml"
+            import yaml
+            with open(config_file, 'w') as f:
+                yaml.dump(config_data, f)
+
+            # Create multiple input files
+            data_dir = Path(tmpdir) / "data"
+            data_dir.mkdir()
+            (data_dir / "file1.txt").write_text("Species1\n")
+            (data_dir / "file2.txt").write_text("Species2\n")
+
+            from checker.main import generate_reports
+            generate_reports(str(config_file))
+
+            # Verify both outputs exist
+            outputs_dir = Path(tmpdir) / "outputs"
+            assert (outputs_dir / "file1_output_report.json").exists()
+            assert (outputs_dir / "file2_output_report.json").exists()
+
+    @mock.patch('checker.main.query_gbif_species')
+    def test_generate_reports_error_multiple_files_with_output_file(self, mock_query):
+        """Test that error is raised when using output_file with multiple inputs."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_data = {
+                "input": {"data_dir": str(Path(tmpdir) / "data")},
+                "output": {"base_dir": str(Path(tmpdir) / "outputs")}
+            }
+            config_file = Path(tmpdir) / "config.yaml"
+            import yaml
+            with open(config_file, 'w') as f:
+                yaml.dump(config_data, f)
+
+            # Create multiple input files
+            data_dir = Path(tmpdir) / "data"
+            data_dir.mkdir()
+            (data_dir / "file1.txt").write_text("Species1\n")
+            (data_dir / "file2.txt").write_text("Species2\n")
+
+            from checker.main import generate_reports
+            # Should raise error because output_file can't be used with multiple inputs
+            with pytest.raises(ValueError):
+                generate_reports(
+                    str(config_file),
+                    output_file="custom.json"
+                )
+
+
+class TestCLI:
+    """Test command-line interface."""
+
+    @mock.patch('checker.main.generate_reports')
+    def test_main_default_config(self, mock_generate):
+        """Test CLI with default config path."""
+        from checker.__main__ import main
+        
+        with mock.patch('sys.argv', ['checker']):
+            main()
+            
+            # Verify generate_reports was called with defaults
+            mock_generate.assert_called_once()
+            call_kwargs = mock_generate.call_args[1]
+            assert call_kwargs['config_path'] == 'configs/config.yaml'
+            assert call_kwargs['input_file'] is None
+            assert call_kwargs['output_file'] is None
+
+    @mock.patch('checker.__main__.generate_reports')
+    def test_main_with_config_arg(self, mock_generate):
+        """Test CLI with custom config."""
+        from checker.__main__ import main
+        
+        with mock.patch('sys.argv', ['checker', '--config', 'custom.yaml']):
+            main()
+            
+            call_kwargs = mock_generate.call_args[1]
+            assert call_kwargs['config_path'] == 'custom.yaml'
+
+    @mock.patch('checker.__main__.generate_reports')
+    def test_main_with_input_file_arg(self, mock_generate):
+        """Test CLI with input file argument."""
+        from checker.__main__ import main
+        
+        with mock.patch('sys.argv', ['checker', '--input-file', 'data/species.txt']):
+            main()
+            
+            call_kwargs = mock_generate.call_args[1]
+            assert call_kwargs['input_file'] == 'data/species.txt'
+
+    @mock.patch('checker.__main__.generate_reports')
+    def test_main_with_output_file_arg(self, mock_generate):
+        """Test CLI with output file argument."""
+        from checker.__main__ import main
+        
+        with mock.patch('sys.argv', ['checker', '--output-file', 'results/report.json']):
+            main()
+            
+            call_kwargs = mock_generate.call_args[1]
+            assert call_kwargs['output_file'] == 'results/report.json'
+
+    @mock.patch('checker.__main__.generate_reports')
+    def test_main_with_all_args(self, mock_generate):
+        """Test CLI with all arguments."""
+        from checker.__main__ import main
+        
+        with mock.patch('sys.argv', [
+            'checker',
+            '--config', 'config/custom.yaml',
+            '--input-file', 'data/species.txt',
+            '--output-file', 'results/report.json'
+        ]):
+            main()
+            
+            call_kwargs = mock_generate.call_args[1]
+            assert call_kwargs['config_path'] == 'config/custom.yaml'
+            assert call_kwargs['input_file'] == 'data/species.txt'
+            assert call_kwargs['output_file'] == 'results/report.json'
+
+    @mock.patch('checker.__main__.exit')
+    @mock.patch('checker.__main__.generate_reports')
+    def test_main_error_handling(self, mock_generate, mock_exit):
+        """Test CLI error handling."""
+        from checker.__main__ import main
+        
+        # Make generate_reports raise an exception
+        mock_generate.side_effect = FileNotFoundError("Config file not found")
+        
+        with mock.patch('sys.argv', ['checker']):
+            main()
+            
+            # Verify exit was called with code 1
+            mock_exit.assert_called_once_with(1)
+
+    @mock.patch('checker.__main__.exit')
+    @mock.patch('checker.__main__.generate_reports')
+    @mock.patch('builtins.print')
+    def test_main_error_message_printed(self, mock_print, mock_generate, mock_exit):
+        """Test that error message is printed on exception."""
+        from checker.__main__ import main
+        
+        error_msg = "Test error message"
+        mock_generate.side_effect = RuntimeError(error_msg)
+        
+        with mock.patch('sys.argv', ['checker']):
+            main()
+            
+            # Verify error message was printed
+            mock_print.assert_called()
+            printed_messages = [str(call[0][0]) for call in mock_print.call_args_list]
+            assert any("FATAL ERROR" in msg for msg in printed_messages)
+            # Verify exit was called with code 1
+            mock_exit.assert_called_once_with(1)
