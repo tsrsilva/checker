@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 <!-- version list -->
 
+## v0.4.2 (2026-12-11)
+
+### Bug Fixes
+
+- Update codecov-action@v
+  ([`3477d6d`](https://github.com/tsrsilva/checker/commit/3477d6dbc3b3228bd63139069d373771a5d49b27))
+
+### Documentation
+
+- Update requirements and environment with testing dependencies
+  ([`f48a831`](https://github.com/tsrsilva/checker/commit/f48a8311f7288acecd2dc1db40bd8a5706f378fe))
+
+
 ## v0.4.1 (2026-12-11)
 
 ### Bug Fixes

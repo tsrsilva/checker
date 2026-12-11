@@ -1,6 +1,6 @@
 [project]
 name = "checker"
-version = "0.4.1"
+version = "0.4.2"
 description = "GBIF taxonomy checker for species lists"
 requires-python = ">=3.11"
 
