@@ -9,11 +9,15 @@ import pytest
 
 from checker.main import (
     extract_genus,
+    gbif_lookup,
+    generate_report,
     load_config,
+    query_gbif_species,
     read_input_species,
     resolve_base_dirs,
     resolve_input_files,
     resolve_output_path,
+    search_gbif_genus,
 )
 
 
@@ -376,3 +380,351 @@ class TestIntegration:
                 assert all(extract_genus(s) is not None for s in species)
             finally:
                 Path(config_path).unlink()
+
+
+class TestSearchGbifGenus:
+    """Test GBIF genus search with mocked HTTP requests."""
+
+    @mock.patch('checker.main.requests.get')
+    def test_search_gbif_genus_success(self, mock_get):
+        """Test successful genus search."""
+        mock_response = mock.Mock()
+        mock_response.json.return_value = {
+            "results": [
+                {
+                    "key": 1234,
+                    "rank": "GENUS",
+                    "kingdom": "Animalia",
+                    "scientificName": "Ancyloscelis",
+                    "canonicalName": "Ancyloscelis"
+                }
+            ]
+        }
+        mock_get.return_value = mock_response
+
+        result = search_gbif_genus("Ancyloscelis")
+
+        assert result is not None
+        assert result["valid_species_name"] == "Ancyloscelis"
+        assert result["ID"] == 1234
+        assert result["match_level"] == "genus"
+
+    @mock.patch('checker.main.requests.get')
+    def test_search_gbif_genus_no_results(self, mock_get):
+        """Test genus search with no results."""
+        mock_response = mock.Mock()
+        mock_response.json.return_value = {"results": []}
+        mock_get.return_value = mock_response
+
+        result = search_gbif_genus("NonexistentGenus")
+
+        assert result is None
+
+    @mock.patch('checker.main.requests.get')
+    def test_search_gbif_genus_filtered_by_kingdom(self, mock_get):
+        """Test that genus search filters by kingdom."""
+        mock_response = mock.Mock()
+        mock_response.json.return_value = {
+            "results": [
+                {
+                    "key": 999,
+                    "rank": "GENUS",
+                    "kingdom": "Plantae",
+                    "scientificName": "SomePlant"
+                },
+                {
+                    "key": 1234,
+                    "rank": "GENUS",
+                    "kingdom": "Animalia",
+                    "scientificName": "Ancyloscelis"
+                }
+            ]
+        }
+        mock_get.return_value = mock_response
+
+        result = search_gbif_genus("Test", kingdom_filter="Animalia")
+
+        assert result is not None
+        assert result["ID"] == 1234
+        assert result["valid_species_name"] == "Ancyloscelis"
+
+    @mock.patch('checker.main.requests.get')
+    def test_search_gbif_genus_wrong_rank(self, mock_get):
+        """Test that only GENUS rank results are returned."""
+        mock_response = mock.Mock()
+        mock_response.json.return_value = {
+            "results": [
+                {
+                    "key": 999,
+                    "rank": "SPECIES",
+                    "kingdom": "Animalia",
+                    "scientificName": "Ancyloscelis apiformis"
+                }
+            ]
+        }
+        mock_get.return_value = mock_response
+
+        result = search_gbif_genus("Test")
+
+        assert result is None
+
+    @mock.patch('checker.main.requests.get')
+    def test_search_gbif_genus_exception_handling(self, mock_get):
+        """Test exception handling in genus search."""
+        mock_get.side_effect = Exception("Network error")
+
+        result = search_gbif_genus("Test")
+
+        assert result is None
+
+
+class TestGbifLookup:
+    """Test GBIF lookup with mocked HTTP requests."""
+
+    @mock.patch('checker.main.requests.get')
+    def test_gbif_lookup_exact_match(self, mock_get):
+        """Test GBIF lookup with exact match."""
+        mock_response = mock.Mock()
+        mock_response.json.return_value = {
+            "usageKey": 5678,
+            "scientificName": "Ancyloscelis apiformis",
+            "canonicalName": "Ancyloscelis apiformis",
+            "matchType": "EXACT",
+            "confidence": 100,
+            "rank": "SPECIES"
+        }
+        mock_get.return_value = mock_response
+
+        result = gbif_lookup("Ancyloscelis apiformis")
+
+        assert result is not None
+        assert result["valid_species_name"] == "Ancyloscelis apiformis"
+        assert result["ID"] == 5678
+        assert result["match_level"] == "species"
+
+    @mock.patch('checker.main.requests.get')
+    def test_gbif_lookup_genus_rank(self, mock_get):
+        """Test GBIF lookup for genus."""
+        mock_response = mock.Mock()
+        mock_response.json.return_value = {
+            "usageKey": 1234,
+            "scientificName": "Ancyloscelis",
+            "canonicalName": "Ancyloscelis",
+            "matchType": "EXACT",
+            "confidence": 100,
+            "rank": "GENUS"
+        }
+        mock_get.return_value = mock_response
+
+        result = gbif_lookup("Ancyloscelis")
+
+        assert result is not None
+        assert result["match_level"] == "genus"
+
+    @mock.patch('checker.main.requests.get')
+    @mock.patch('checker.main.search_gbif_genus')
+    def test_gbif_lookup_no_match_fallback_to_genus_search(self, mock_search, mock_get):
+        """Test fallback to genus search when no exact match."""
+        # First call (gbif_lookup) returns no match
+        mock_get.return_value.json.return_value = {"matchType": "NONE"}
+        # Second call (search_gbif_genus) returns a result
+        mock_search.return_value = {
+            "valid_species_name": "Ancyloscelis",
+            "ID": 1234,
+            "match_level": "genus"
+        }
+
+        result = gbif_lookup("Ancyloscelis sp.")
+
+        assert result is not None
+        assert result["match_level"] == "genus"
+        mock_search.assert_called_once()
+
+    @mock.patch('checker.main.requests.get')
+    def test_gbif_lookup_no_match_no_genus_extraction(self, mock_get):
+        """Test when no match and genus cannot be extracted."""
+        mock_get.return_value.json.return_value = {"matchType": "NONE"}
+
+        result = gbif_lookup("123invalid")
+
+        assert result is None
+
+
+class TestQueryGbifSpecies:
+    """Test query orchestration with mocked GBIF API."""
+
+    @mock.patch('checker.main.gbif_lookup')
+    def test_query_gbif_species_full_name_match(self, mock_lookup):
+        """Test successful species query with full name match."""
+        mock_lookup.return_value = {
+            "valid_species_name": "Ancyloscelis apiformis",
+            "ID": 5678,
+            "match_level": "species"
+        }
+
+        result = query_gbif_species("Ancyloscelis apiformis")
+
+        assert result["input_species_name"] == "Ancyloscelis apiformis"
+        assert result["valid_species_name"] == "Ancyloscelis apiformis"
+        assert result["ID"] == 5678
+
+    @mock.patch('checker.main.gbif_lookup')
+    def test_query_gbif_species_fallback_to_genus(self, mock_lookup):
+        """Test fallback to genus search when full name has no match."""
+        # First call returns None, second call returns genus match
+        mock_lookup.side_effect = [
+            None,  # Full name lookup fails
+            {  # Genus lookup succeeds
+                "valid_species_name": "Ancyloscelis",
+                "ID": 1234,
+                "match_level": "genus"
+            }
+        ]
+
+        result = query_gbif_species("Ancyloscelis sp.")
+
+        assert result["input_species_name"] == "Ancyloscelis sp."
+        assert result["match_level"] == "genus"
+        assert result["ID"] == 1234
+
+    @mock.patch('checker.main.gbif_lookup')
+    def test_query_gbif_species_no_match(self, mock_lookup):
+        """Test when species cannot be matched."""
+        mock_lookup.return_value = None
+
+        result = query_gbif_species("NonexistentSpecies1234")
+
+        assert result["input_species_name"] == "NonexistentSpecies1234"
+        assert result["valid_species_name"] is None
+        assert result["ID"] is None
+        assert result["match_level"] is None
+
+    @mock.patch('checker.main.gbif_lookup')
+    def test_query_gbif_species_exception_handling(self, mock_lookup):
+        """Test exception handling in species query."""
+        mock_lookup.side_effect = Exception("API error")
+
+        result = query_gbif_species("TestSpecies")
+
+        assert result["input_species_name"] == "TestSpecies"
+        assert result["valid_species_name"] is None
+        assert result["ID"] is None
+        assert "error" in result
+
+
+class TestGenerateReport:
+    """Test report generation with mocked GBIF API."""
+
+    @mock.patch('checker.main.query_gbif_species')
+    def test_generate_report_success(self, mock_query):
+        """Test successful report generation."""
+        mock_query.side_effect = [
+            {
+                "input_species_name": "Ancyloscelis apiformis",
+                "valid_species_name": "Ancyloscelis apiformis",
+                "ID": 5678,
+                "match_level": "species"
+            },
+            {
+                "input_species_name": "Bombus terrestris",
+                "valid_species_name": "Bombus terrestris",
+                "ID": 1111,
+                "match_level": "species"
+            }
+        ]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # Create input file
+            input_file = Path(tmpdir) / "species.txt"
+            input_file.write_text("Ancyloscelis apiformis\nBombus terrestris\n")
+
+            # Create output file
+            output_file = Path(tmpdir) / "report.json"
+
+            # Generate report
+            generate_report(str(input_file), str(output_file))
+
+            # Verify output
+            assert output_file.exists()
+            with open(output_file) as f:
+                report = json.load(f)
+
+            assert len(report) == 2
+            assert report[0]["input_species_name"] == "Ancyloscelis apiformis"
+            assert report[1]["input_species_name"] == "Bombus terrestris"
+
+    @mock.patch('checker.main.query_gbif_species')
+    def test_generate_report_with_unmatched_species(self, mock_query):
+        """Test report generation with some unmatched species."""
+        mock_query.side_effect = [
+            {
+                "input_species_name": "Ancyloscelis apiformis",
+                "valid_species_name": "Ancyloscelis apiformis",
+                "ID": 5678,
+                "match_level": "species"
+            },
+            {
+                "input_species_name": "FakeSpecies",
+                "valid_species_name": None,
+                "ID": None,
+                "match_level": None
+            }
+        ]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            input_file = Path(tmpdir) / "species.txt"
+            input_file.write_text("Ancyloscelis apiformis\nFakeSpecies\n")
+
+            output_file = Path(tmpdir) / "report.json"
+            generate_report(str(input_file), str(output_file))
+
+            with open(output_file) as f:
+                report = json.load(f)
+
+            assert len(report) == 2
+            assert report[0]["ID"] == 5678
+            assert report[1]["ID"] is None
+
+    @mock.patch('checker.main.query_gbif_species')
+    def test_generate_report_empty_file(self, mock_query):
+        """Test report generation with empty input file."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            input_file = Path(tmpdir) / "species.txt"
+            input_file.write_text("")  # Empty file
+
+            output_file = Path(tmpdir) / "report.json"
+            generate_report(str(input_file), str(output_file))
+
+            with open(output_file) as f:
+                report = json.load(f)
+
+            assert report == []
+            mock_query.assert_not_called()
+
+    @mock.patch('checker.main.query_gbif_species')
+    def test_generate_report_file_format(self, mock_query):
+        """Test that report JSON is properly formatted."""
+        mock_query.return_value = {
+            "input_species_name": "Test Species",
+            "valid_species_name": "Test Species",
+            "ID": 1234,
+            "match_level": "species"
+        }
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            input_file = Path(tmpdir) / "species.txt"
+            input_file.write_text("Test Species\n")
+
+            output_file = Path(tmpdir) / "report.json"
+            generate_report(str(input_file), str(output_file))
+
+            # Verify JSON is valid and has required fields
+            with open(output_file) as f:
+                report = json.load(f)
+
+            assert len(report) == 1
+            entry = report[0]
+            assert "input_species_name" in entry
+            assert "valid_species_name" in entry
+            assert "ID" in entry
+            assert "match_level" in entry
