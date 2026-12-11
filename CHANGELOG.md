@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 <!-- version list -->
 
+## v0.6.0 (2026-12-11)
+
+### Features
+
+- Improve coverage with CLI tests
+  ([`557485d`](https://github.com/tsrsilva/checker/commit/557485d40d38a7454eb0fc60877179cc30896cb5))
+
+
 ## v0.5.0 (2026-12-11)
 
 ### Features
