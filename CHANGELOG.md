@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 <!-- version list -->
 
+## v0.4.3 (2026-12-11)
+
+### Bug Fixes
+
+- Drop automatic discovery and set PYTHONPATH in release.yml
+  ([`1d9aa41`](https://github.com/tsrsilva/checker/commit/1d9aa419598611b64cb4419a74a007ee22eb539c))
+
+- Update release.yml to correct coverage.xml creation issue
+  ([`61b7f7e`](https://github.com/tsrsilva/checker/commit/61b7f7e1047dd03cb79fe7d6054df18f7ed478a9))
+
+- Update release.yml to install checker in editable mode
+  ([`aaaef58`](https://github.com/tsrsilva/checker/commit/aaaef5863d8c3dd900428a34a12343870795992e))
+
+
 ## v0.4.2 (2026-12-11)
 
 ### Bug Fixes
