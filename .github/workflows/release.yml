@@ -58,7 +58,7 @@ jobs:
 
       - name: Run Python tests with coverage
         run: |
-          pytest tests/ --cov=checker --cov-report=xml --cov-report=term || true
+          pytest tests/ --cov=checker --cov-report=xml --cov-report=term -v
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
