@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 <!-- version list -->
 
+## v0.5.0 (2026-12-11)
+
+### Features
+
+- Improve test coverage with mocked HTTP and report generation
+  ([`392cee0`](https://github.com/tsrsilva/checker/commit/392cee08b3411b848401bbad3ef602dac9d6cdb2))
+
+
 ## v0.4.3 (2026-12-11)
 
 ### Bug Fixes
