@@ -18,6 +18,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v3
 
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest pytest-cov coverage
+
       - name: Build Local Test Image
         run: docker build -t checker:test .
 
@@ -45,6 +55,19 @@ jobs:
             echo "❌ Test Failed: Output report not found."
             exit 1
           fi
+
+      - name: Run Python tests with coverage
+        run: |
+          pytest tests/ --cov=checker --cov-report=xml --cov-report=term-summary || true
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v3
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage.xml
+          flags: unittests
+          name: codecov-umbrella
+          fail_ci_if_error: false
 
   # --- JOB 2: RELEASE ---
   release:
